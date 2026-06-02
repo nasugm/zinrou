@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>授業用ディスカッション補助ツール</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+  <style>*{box-sizing:border-box;margin:0;padding:0;}body{background:#f5f7fa;font-family:'Hiragino Sans','Yu Gothic',Arial,sans-serif;color:#1a1a2e;}button:hover{opacity:.85;}select option{background:#fff;}</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef} = React;
+
+const ROLES = [
+  {id:"GEN", name:"市民",   team:"grpA", icon:"🧑‍🌾", color:"#2563eb", desc:"特殊能力なし。議論と投票で狼を見つけよ。"},
+  {id:"SPCA", name:"狼",   team:"grpB",    icon:"🐺",  color:"#dc2626", desc:"毎夜、仲間と相談して市民を一人選ぶ。"},
+  {id:"ANL",     name:"占い屋", team:"grpA", icon:"🔮",  color:"#7c3aed", desc:"毎夜、一人を占って狼か市民か知れる。"},
+  {id:"REC",   name:"霊媒屋", team:"grpA", icon:"👻",  color:"#0891b2", desc:"除外された人のチームが自動で分かる。"},
+  {id:"GRD",   name:"狩人",   team:"grpA", icon:"⚔️",  color:"#d97706", desc:"毎夜、一人を護衛して人狼の行動を防ぐ。"},
+];
+
+function roleById(id){ return ROLES.find(r=>r.id===id); }
+
+function autoDistribute(n){
+  const apples=Math.max(2,Math.floor(n/5));
+  const r={SPCA:apples, ANL:1};
+  if(n>=8) r.REC=1;
+  if(n>=10) r.GRD=1;
+  const used=Object.values(r).reduce((a,b)=>a+b,0);
+  r.GEN=Math.max(0,n-used);
+  return r;
+}
+
+function shuffle(arr){
+  const a=[...arr];
+  for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}
+  return a;
+}
+
+function GameSetup({onStart}){
+  const [names,setNames]=useState([]);
+  const [nameInput,setNameInput]=useState("");
+  
+  function addName(){
+    const n=nameInput.trim();
+    if(!n||names.includes(n))return;
+    setNames(p=>[...p,n]);
+    setNameInput("");
+  }
+  
+  function removeName(n){
+    setNames(p=>p.filter(x=>x!==n));
+  }
+  
+  function start(){
+    if(names.length<3){alert("最低3人必要です");return;}
+    const counts=autoDistribute(names.length);
+    const list=[];
+    for(const [id,cnt] of Object.entries(counts)) 
+      for(let i=0;i<(cnt||0);i++) list.push(id);
+    const shuffled=shuffle(list);
+    const ps=names.map((name,i)=>({id:i,name,role:shuffled[i],alive:true}));
+    onStart(ps);
+  }
+  
+  return (
+    <div style={{minHeight:"100vh",background:"#f5f7fa",padding:24}}>
+      <div style={{maxWidth:500,margin:"0 auto"}}>
+        <h1 style={{color:"#1e40af",fontSize:28,fontWeight:700,marginBottom:24,textAlign:"center"}}>📚 授業用ディスカッション補助ツール</h1>
+        
+        <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:20,marginBottom:20}}>
+          <h2 style={{color:"#1e40af",fontSize:16,fontWeight:700,marginBottom:12}}>参加者を追加</h2>
+          <div style={{display:"flex",gap:8,marginBottom:12}}>
+            <input 
+              style={{flex:1,padding:"10px 12px",border:"1px solid #e2e8f0",borderRadius:6,fontSize:14}}
+              placeholder="名前を入力"
+              value={nameInput}
+              onChange={e=>setNameInput(e.target.value)}
+              onKeyPress={e=>e.key==="Enter"&&addName()}
+            />
+            <button 
+              style={{background:"#2563eb",color:"#fff",border:"none",borderRadius:6,padding:"10px 20px",cursor:"pointer",fontWeight:600}}
+              onClick={addName}
+            >追加</button>
+          </div>
+          
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            {names.map((n,i)=>(
+              <div key={i} style={{display:"flex",justifyContent:"space-between",alignItems:"center",background:"#f8fafc",padding:"10px 12px",borderRadius:6}}>
+                <span style={{color:"#1a1a2e"}}>{n}</span>
+                <button 
+                  style={{background:"#fef2f2",color:"#dc2626",border:"none",borderRadius:4,padding:"4px 8px",cursor:"pointer",fontSize:12}}
+                  onClick={()=>removeName(n)}
+                >削除</button>
+              </div>
+            ))}
+          </div>
+          
+          {names.length>0 && (
+            <div style={{marginTop:12,padding:12,background:"#f0fdf4",borderRadius:6,color:"#16a34a",fontSize:13}}>
+              参加者: {names.length}人
+            </div>
+          )}
+        </div>
+        
+        <button 
+          style={{width:"100%",background:"#2563eb",color:"#fff",border:"none",borderRadius:8,padding:"14px",fontSize:16,cursor:"pointer",fontWeight:700}}
+          onClick={start}
+        >ディスカッション開始</button>
+      </div>
+    </div>
+  );
+}
+
+function GameSession({players:initialPlayers}){
+  const [players,setPlayers]=useState(initialPlayers);
+  const [day,setDay]=useState(1);
+  const [phase,setPhase]=useState("night");
+  const [log,setLog]=useState(["【第1夜】開始"]);
+  const [winner,setWinner]=useState(null);
+  
+  function checkWinner(){
+    const alive=players.filter(p=>p.alive);
+    const wolves=alive.filter(p=>roleById(p.role)?.team==="grpB").length;
+    const village=alive.filter(p=>roleById(p.role)?.team==="grpA").length;
+    if(wolves===0) return "grpA";
+    if(village===0) return "grpB";
+    return null;
+  }
+  
+  function endDay(){
+    const w=checkWinner();
+    if(w){setWinner(w);return;}
+    setPhase("night");
+    setDay(d=>d+1);
+    setLog(l=>[...l,`【第${day+1}夜】開始`]);
+  }
+  
+  function endNight(){
+    setPhase("day");
+    setLog(l=>[...l,`【第${day}日】開始`]);
+  }
+  
+  function killPlayer(id){
+    setPlayers(p=>p.map(pl=>pl.id===id?{...pl,alive:false}:pl));
+  }
+  
+  if(winner){
+    const winLabel=winner==="grpA"?"市民陣営":"狼陣営";
+    return (
+      <div style={{minHeight:"100vh",background:"#f5f7fa",display:"flex",alignItems:"center",justifyContent:"center",padding:24}}>
+        <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:40,textAlign:"center",maxWidth:400}}>
+          <div style={{fontSize:64,marginBottom:16}}>🎉</div>
+          <h1 style={{color:"#1e40af",fontSize:24,fontWeight:700,marginBottom:16}}>{winLabel}の勝利！</h1>
+          <div style={{background:"#f8fafc",padding:16,borderRadius:6,marginBottom:20}}>
+            {players.map(p=>(
+              <div key={p.id} style={{display:"flex",gap:8,alignItems:"center",padding:8,color:"#475569",fontSize:14}}>
+                <span>{roleById(p.role)?.icon}</span>
+                <span>{p.name}</span>
+                <span style={{marginLeft:"auto",color:p.alive?"#16a34a":"#dc2626"}}>
+                  {p.alive?"生存":"離脱"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  
+  return (
+    <div style={{minHeight:"100vh",background:"#f5f7fa",padding:20}}>
+      <div style={{maxWidth:800,margin:"0 auto"}}>
+        <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:20,marginBottom:20}}>
+          <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:16}}>
+            <h2 style={{color:"#1e40af",fontSize:20,fontWeight:700}}>第{day}{phase==="night"?"夜":"日"}</h2>
+            <span style={{background:phase==="night"?"#1e1b4b":"#fef3c7",color:phase==="night"?"#818cf8":"#b45309",padding:"6px 12px",borderRadius:20,fontSize:12,fontWeight:600}}>
+              {phase==="night"?"🌙 情報収集フェーズ":"☀️ ディスカッションフェーズ"}
+            </span>
+          </div>
+          
+          <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(120px,1fr))",gap:10,marginBottom:16}}>
+            {players.map(p=>(
+              <div key={p.id} style={{background:p.alive?"#f8fafc":"#fef2f2",border:`2px solid ${p.alive?"#e2e8f0":"#fca5a5"}`,borderRadius:8,padding:12,textAlign:"center",opacity:p.alive?1:0.6}}>
+                <div style={{fontSize:24,marginBottom:4}}>{roleById(p.role)?.icon}</div>
+                <div style={{fontSize:12,fontWeight:600,color:"#1a1a2e",marginBottom:2}}>{p.name}</div>
+                <div style={{fontSize:10,color:"#94a3b8"}}>{roleById(p.role)?.name}</div>
+                {!p.alive && <div style={{fontSize:10,color:"#dc2626",marginTop:4}}>❌ 除外</div>}
+              </div>
+            ))}
+          </div>
+          
+          {phase==="night" && (
+            <button 
+              style={{width:"100%",background:"#1e40af",color:"#fff",border:"none",borderRadius:6,padding:"12px",cursor:"pointer",fontWeight:600}}
+              onClick={endNight}
+            >朝になる →</button>
+          )}
+          
+          {phase==="day" && (
+            <button 
+              style={{width:"100%",background:"#b45309",color:"#fff",border:"none",borderRadius:6,padding:"12px",cursor:"pointer",fontWeight:600}}
+              onClick={endDay}
+            >投票を終える →</button>
+          )}
+        </div>
+        
+        <div style={{background:"#fff",border:"1px solid #e2e8f0",borderRadius:10,padding:20}}>
+          <h3 style={{color:"#1e40af",fontSize:14,fontWeight:700,marginBottom:12}}>進行ログ</h3>
+          <div style={{background:"#f8fafc",borderRadius:6,padding:12,maxHeight:200,overflowY:"auto",fontSize:12,color:"#475569",lineHeight:1.8}}>
+            {log.map((l,i)=><div key={i}>{l}</div>)}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MainApp(){
+  const [screen,setScreen]=useState("setup");
+  const [players,setPlayers]=useState([]);
+  
+  if(screen==="game"){
+    return <GameSession players={players}/>;
+  }
+  
+  return <GameSetup onStart={ps=>{setPlayers(ps);setScreen("game");}}/>;
+}
+
+ReactDOM.render(<MainApp/>,document.getElementById("root"));
+</script>
+</body>
+</html>
